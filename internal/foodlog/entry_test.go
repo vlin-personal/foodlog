@@ -166,6 +166,8 @@ func TestValidateRejects(t *testing.T) {
 		{"food_id missing", obj(serving, eaten), fe("food_id", required)},
 
 		{"unknown field", obj(food, serving, eaten, `"user_id":1`), fe("user_id", "unknown field")},
+		{"long unknown field name cut to 64 characters", obj(food, serving, eaten, `"`+strings.Repeat("é", 65)+`":1`),
+			fe(strings.Repeat("é", 64), "unknown field")},
 		{"empty object", "{}", []foodlog.FieldError{
 			{Field: "food_id", Message: required},
 			{Field: "servings", Message: required},

@@ -57,6 +57,28 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// WarmPool opens n connections and keeps them idle. database/sql keeps only
+// 2 idle by default, so a burst of requests otherwise waits on new
+// connections and runs one after another. Concurrency tests need it so that
+// same-key writes actually overlap.
+func (s *Store) WarmPool(ctx context.Context, n int) error {
+	s.db.SetMaxIdleConns(n)
+	conns := make([]*sql.Conn, 0, n)
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	for range n {
+		c, err := s.db.Conn(ctx)
+		if err != nil {
+			return fmt.Errorf("warm pool: %w", err)
+		}
+		conns = append(conns, c)
+	}
+	return nil
+}
+
 const entryColumns = "id, food_id, servings, eaten_at, created_at"
 
 // Create stores e under key. If key was already used with matching values it

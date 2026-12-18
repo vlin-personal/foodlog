@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -179,7 +178,9 @@ func TestCreateConcurrentSameKey(t *testing.T) {
 	e := newEntry(t, "oatmeal", "1", "2026-01-01T10:00:00Z")
 
 	const n = 20
-	warmPool(t, s, n)
+	if err := s.WarmPool(ctx, n); err != nil {
+		t.Fatal(err)
+	}
 	ids := make([]int64, n)
 	replays := make([]bool, n)
 	errs := make([]error, n)
@@ -210,25 +211,6 @@ func TestCreateConcurrentSameKey(t *testing.T) {
 	}
 	if got := countEntries(t, s); got != 1 {
 		t.Errorf("entries = %d, want 1", got)
-	}
-}
-
-// warmPool opens n connections up front. Otherwise database/sql keeps only 2
-// idle, each goroutine waits to open its own, and the first one finishes
-// before the rest start, so a select-then-insert bug never shows.
-func warmPool(t *testing.T, s *Store, n int) {
-	t.Helper()
-	s.db.SetMaxIdleConns(n)
-	conns := make([]*sql.Conn, n)
-	for i := range conns {
-		c, err := s.db.Conn(context.Background())
-		if err != nil {
-			t.Fatalf("open connection %d: %v", i, err)
-		}
-		conns[i] = c
-	}
-	for _, c := range conns {
-		c.Close()
 	}
 }
 

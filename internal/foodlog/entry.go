@@ -69,7 +69,7 @@ func Validate(raw []byte) (NewEntry, []FieldError) {
 	// Decode keeps filling known fields after an unknown one, so both kinds
 	// of error can be reported together.
 	if isUnknown {
-		errs = append(errs, FieldError{Field: unknown, Message: "unknown field"})
+		errs = append(errs, FieldError{Field: truncate(unknown, maxEchoedFieldName), Message: "unknown field"})
 	}
 
 	if len(errs) > 0 {
@@ -98,6 +98,22 @@ func unknownField(err error) (string, bool) {
 	}
 	name, err := strconv.Unquote(quoted)
 	return name, err == nil
+}
+
+// maxEchoedFieldName caps how much of a client-chosen field name is sent
+// back in an error.
+const maxEchoedFieldName = 64
+
+// truncate counts characters, not bytes, so it never splits a UTF-8 sequence.
+func truncate(s string, n int) string {
+	count := 0
+	for i := range s {
+		if count == n {
+			return s[:i]
+		}
+		count++
+	}
+	return s
 }
 
 func atEOF(dec *json.Decoder) bool {

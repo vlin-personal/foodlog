@@ -62,3 +62,9 @@ Smaller: no max on servings (spec only says positive). Reject unknown JSON field
 - Comments were too long and repeated what the names already said. Added a comment rule to CLAUDE.md so it applies to every step, not just this file.
 - Validation: first version hand-parsed JSON tokens (~70 lines) to catch duplicate keys. Too much for the value. Switched to json.Decoder + DisallowUnknownFields, accepted last-value-wins for duplicates. Kept its test table, then broke the offset and servings checks by hand to confirm tests fail.
 - Store: the agent noticed its own concurrency test passed with select-then-insert and added warmPool. I re-ran the broken version myself to confirm it fails.
+
+## Known gaps
+- 404/405 come back as Go's plain text, not the Error schema. The contract doesn't define them.
+- A panic drops the connection instead of returning a JSON 500. Nothing leaks.
+- Keys never expire.
+- Store.WarmPool exists only so concurrency tests really overlap.

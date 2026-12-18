@@ -1,0 +1,17 @@
+openapi: 3.1.0
+info:
+  title: Food Log API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      summary: Liveness check
+      operationId: healthz
+      responses:
+        "200":
+          description: Server is up.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: "ok\n"

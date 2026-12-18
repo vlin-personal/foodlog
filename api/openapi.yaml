@@ -1,7 +1,14 @@
 openapi: 3.1.0
 info:
   title: Food Log API
-  version: 0.1.0
+  version: 1.0.0
+  description: |
+    Single-user food log. Writes are safe to retry: POST /v1/entries requires an
+    Idempotency-Key header, and a repeated key with matching values returns the
+    original entry instead of storing a new one.
+
+    Every response carries an X-Request-Id header. Error bodies repeat it in
+    request_id. Error bodies never contain stack traces or echo the request body.
 paths:
   /healthz:
     get:
@@ -10,8 +17,322 @@ paths:
       responses:
         "200":
           description: Server is up.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
           content:
             text/plain:
               schema:
                 type: string
                 example: "ok\n"
+
+  /v1/entries:
+    post:
+      summary: Log a food entry
+      operationId: createEntry
+      description: |
+        Checks run in this order: Idempotency-Key, JSON syntax, fields, food
+        exists, then the insert. Any rejection happens before the write, so a
+        rejected request stores nothing and does not reserve its key.
+
+        A request repeats an earlier one when it has the same Idempotency-Key and
+        the same food_id, the same numeric servings (1 and 1.0 match), and the
+        same eaten_at string byte for byte ("Z" and "+00:00" do not match).
+        JSON property order does not matter.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEntryRequest"
+            example:
+              food_id: oatmeal
+              servings: 1.5
+              eaten_at: "2026-01-02T00:30:00+01:00"
+      responses:
+        "201":
+          description: Entry created. The key is now bound to this entry.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entry"
+              example:
+                id: 42
+                food_id: oatmeal
+                servings: 1.5
+                eaten_at: "2026-01-02T00:30:00+01:00"
+                created_at: "2026-01-01T23:31:07Z"
+        "200":
+          description: |
+            Replay. The key was already used with matching values. Returns the
+            original entry unchanged, with the same body as the original 201.
+            Nothing new is stored.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entry"
+              example:
+                id: 42
+                food_id: oatmeal
+                servings: 1.5
+                eaten_at: "2026-01-02T00:30:00+01:00"
+                created_at: "2026-01-01T23:31:07Z"
+        "400":
+          description: |
+            invalid_request. The Idempotency-Key is missing or invalid, the body is
+            not valid JSON, the body has unknown fields, or a field is missing or
+            invalid. details names each failing field.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: invalid_request
+                message: Request has invalid fields.
+                request_id: 3f2c9a1e7b6d4c08
+                details:
+                  - field: servings
+                    message: must be greater than 0
+                  - field: eaten_at
+                    message: must be an RFC 3339 timestamp with an offset
+        "409":
+          description: |
+            idempotency_conflict. The key was already used with different values.
+            The original entry is unchanged.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: idempotency_conflict
+                message: Idempotency-Key was already used with different values.
+                request_id: 8a41d0c5e29f7b13
+        "422":
+          description: |
+            unknown_food. The request is valid but food_id is not in the catalog.
+            Nothing is stored and the key stays free.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: unknown_food
+                message: Food not found.
+                request_id: c07e5b92a1f34d6e
+                details:
+                  - field: food_id
+                    message: no food with this ID
+        "500":
+          description: internal_error. An unexpected server failure. No details are returned.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: internal_error
+                message: Internal server error.
+                request_id: e6a2f8d4b0c13957
+
+    get:
+      summary: List entries for a UTC day
+      operationId: listEntries
+      description: |
+        Returns entries whose eaten_at falls in [date 00:00Z, next day 00:00Z).
+        For example, 2026-01-02T00:30:00+01:00 belongs to 2026-01-01. Entries
+        are ordered by eaten_at as an instant, oldest first, then by id.
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: UTC calendar date.
+          schema:
+            type: string
+            format: date
+            pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          example: "2026-01-01"
+      responses:
+        "200":
+          description: The day's entries. entries is [] when nothing was logged.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DayEntries"
+              example:
+                date: "2026-01-01"
+                entries:
+                  - id: 42
+                    food_id: oatmeal
+                    servings: 1.5
+                    eaten_at: "2026-01-02T00:30:00+01:00"
+                    created_at: "2026-01-01T23:31:07Z"
+        "400":
+          description: invalid_date. date is missing or is not a valid YYYY-MM-DD date.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: invalid_date
+                message: date must be a calendar date in YYYY-MM-DD format.
+                request_id: 5d9b3e70f1a2c846
+        "500":
+          description: internal_error. An unexpected server failure. No details are returned.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: internal_error
+                message: Internal server error.
+                request_id: 1b7c4e09d3f6a825
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-chosen key for this logical write. Reuse it only when retrying the
+        same write. Keys never expire.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: 9b1f6c2e-4a7d-4e1b-8c3a-2f5d7e9a0b14
+
+  headers:
+    XRequestId:
+      description: Server-generated ID for this request. Matches request_id in error bodies.
+      schema:
+        type: string
+      example: 3f2c9a1e7b6d4c08
+
+  schemas:
+    CreateEntryRequest:
+      type: object
+      additionalProperties: false
+      required: [food_id, servings, eaten_at]
+      properties:
+        food_id:
+          type: string
+          description: ID of a food in the seeded catalog.
+          example: oatmeal
+        servings:
+          type: number
+          exclusiveMinimum: 0
+          description: Fractional servings allowed. No upper limit.
+          example: 1.5
+        eaten_at:
+          type: string
+          format: date-time
+          description: |
+            RFC 3339 timestamp with an explicit offset ("Z" or "+hh:mm" / "-hh:mm").
+            A timestamp without an offset is rejected. Future times are allowed.
+          example: "2026-01-02T00:30:00+01:00"
+
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [id, food_id, servings, eaten_at, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Stable entry ID, assigned by the server.
+          example: 42
+        food_id:
+          type: string
+          example: oatmeal
+        servings:
+          type: number
+          exclusiveMinimum: 0
+          example: 1.5
+        eaten_at:
+          type: string
+          format: date-time
+          description: Exactly the string the client sent, offset included.
+          example: "2026-01-02T00:30:00+01:00"
+        created_at:
+          type: string
+          format: date-time
+          description: When the server stored the entry, in UTC.
+          example: "2026-01-01T23:31:07Z"
+
+    DayEntries:
+      type: object
+      additionalProperties: false
+      required: [date, entries]
+      properties:
+        date:
+          type: string
+          format: date
+          description: The requested UTC date.
+          example: "2026-01-01"
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: Stable, machine-readable error code. Clients branch on this, not on message.
+          enum: [invalid_request, idempotency_conflict, unknown_food, invalid_date, internal_error]
+        message:
+          type: string
+          description: Human-readable summary. Wording may change.
+        request_id:
+          type: string
+          description: Same value as the X-Request-Id response header.
+        details:
+          type: array
+          description: Per-field problems, when the error is about specific fields.
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Body field name, or "Idempotency-Key" for the header.
+          example: servings
+        message:
+          type: string
+          example: must be greater than 0

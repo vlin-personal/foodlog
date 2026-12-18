@@ -15,7 +15,7 @@ Thinking through the spec before writing code.
 
 2-5 is the real exercise. The rest is normal CRUD.
 
-## First decisions
+## decisions
 
 **Matching a retry.** Spec says "numeric servings" and "timestamp string". So `1` = `1.0`, but `Z` is not `+00:00` even though it's the same instant. Going with what the spec literally says. A retrying client sends the same bytes anyway.
 
@@ -31,6 +31,8 @@ Thinking through the spec before writing code.
 
 **Order of checks:** key -> JSON -> fields -> food exists -> insert. All rejections before the write, so bad requests can't reserve a key.
 
+**Entry ID** is an integer from SQLite. Stable and simple. It leaks the entry count, which doesn't matter for one user.
+
 Smaller: no max on servings (spec only says positive). Reject unknown JSON fields. Foods as a seeded table.
 
 ## Tests the spec wants
@@ -45,3 +47,6 @@ Smaller: no max on servings (spec only says positive). Reject unknown JSON field
 
 - SQLite driver: modernc (pure Go) vs mattn (cgo). Leaning modernc so a reviewer doesn't need a C compiler.
 - How to make the concurrency test actually prove something. Should fail if I swap in check-then-insert.
+
+## Using AI
+- Contract: no 500 response, healthz missing X-Request-Id. Caught by checking against the spec, had it add both.

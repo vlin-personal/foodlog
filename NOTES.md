@@ -50,9 +50,15 @@ Smaller: no max on servings (spec only says positive). Reject unknown JSON field
 ## Open
 
 - SQLite driver: modernc (pure Go) vs mattn (cgo). Leaning modernc so a reviewer doesn't need a C compiler.
+
+**SQLite driver:** modernc (pure Go). Reviewers don't need a C compiler. Slower than the cgo driver, doesn't matter here.
+
 - How to make the concurrency test actually prove something. Should fail if I swap in check-then-insert.
+
+**Concurrency test:** at first it passed even with select-then-insert, because database/sql only kept 2 idle connections and the goroutines never overlapped. warmPool opens 20 connections first. Now the broken version fails and the real one passes.
 
 ## Using AI
 - Contract: no 500 response, healthz missing X-Request-Id. Caught by checking against the spec, had it add both.
 - Comments were too long and repeated what the names already said. Added a comment rule to CLAUDE.md so it applies to every step, not just this file.
 - Validation: first version hand-parsed JSON tokens (~70 lines) to catch duplicate keys. Too much for the value. Switched to json.Decoder + DisallowUnknownFields, accepted last-value-wins for duplicates. Kept its test table, then broke the offset and servings checks by hand to confirm tests fail.
+- Store: the agent noticed its own concurrency test passed with select-then-insert and added warmPool. I re-ran the broken version myself to confirm it fails.

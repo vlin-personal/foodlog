@@ -1,0 +1,47 @@
+# Notes
+
+Thinking through the spec before writing code.
+
+## What has to stay true
+
+1. New key + valid request = exactly one entry, key and entry saved together or not at all.
+2. Same key, same food / servings / timestamp -> return the original entry, store nothing.
+3. Same key, different values -> 409. Original untouched.
+4. Missing key, bad input, unknown food -> nothing stored, key still free to use.
+5. Two requests racing with the same key -> one row. Want the DB to decide this, not my code.
+6. Survives restart.
+7. Entry belongs to the UTC day of its timestamp, [00:00Z, next 00:00Z).
+8. Errors: stable code + request ID. No stack traces, no echoing the body back.
+
+2-5 is the real exercise. The rest is normal CRUD.
+
+## First decisions
+
+**Matching a retry.** Spec says "numeric servings" and "timestamp string". So `1` = `1.0`, but `Z` is not `+00:00` even though it's the same instant. Going with what the spec literally says. A retrying client sends the same bytes anyway.
+
+**Status codes.** 400 for bad JSON / bad fields, and say which field. 422 `unknown_food` when the request is fine but the food doesn't exist. Thought about 404 but that reads like the URL is wrong. 201 on create, 200 + same body on replay.
+
+**Key** in an `Idempotency-Key` header, not the body. Body stays just food log data. Same as Stripe.
+
+**Timestamps.** RFC 3339, `Z` or `+/-hh:mm`. No offset -> 400. Keep the raw string for matching, plus a UTC copy for the day query. Future times OK.
+
+**Schema.** Leaning toward one table with the key as a UNIQUE column on entries, instead of a separate keys table. Entries never change and keys never expire, so the entry row is the replay answer. Not 100% sure yet, will see when I write the store.
+
+**Write.** Single `INSERT ... ON CONFLICT DO NOTHING RETURNING id`, then on conflict read the row and compare. Avoids a check-then-insert gap. Should also work on Postgres if this ever needs more than one instance.
+
+**Order of checks:** key -> JSON -> fields -> food exists -> insert. All rejections before the write, so bad requests can't reserve a key.
+
+Smaller: no max on servings (spec only says positive). Reject unknown JSON fields. Foods as a seeded table.
+
+## Tests the spec wants
+
+- Rule tests: validation, retry matching (`1`/`1.0`, `Z`/`+00:00`, field order).
+- API: create + list, UTC boundary (`2026-01-02T00:30:00+01:00` -> 01-01), empty day -> `[]`, bad input, unknown food.
+- Real SQLite: matching retry, conflicting retry (stored values unchanged), overlapping same-key writes -> 1 row.
+- Bad input / unknown food -> 0 rows, same key still works after.
+- Restart: reopen the DB file, replay -> same ID, 1 row. Manual steps in README too.
+
+## Open
+
+- SQLite driver: modernc (pure Go) vs mattn (cgo). Leaning modernc so a reviewer doesn't need a C compiler.
+- How to make the concurrency test actually prove something. Should fail if I swap in check-then-insert.

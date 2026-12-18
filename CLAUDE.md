@@ -21,6 +21,7 @@ httpapi and store can import foodlog. foodlog imports nothing internal.
 - Stdlib first. Ask me before adding a dependency.
 - No interfaces with only one implementation. No extra layers.
 - Don't edit NOTES.md or README "why" sections, I write those.
+- Comments: brief. Don't restate what a good name already says. Comment only to explain a design decision or something a teammate would trip on (like Z vs +00:00).
 
 ## Commands
 

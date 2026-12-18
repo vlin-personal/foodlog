@@ -33,6 +33,10 @@ Thinking through the spec before writing code.
 
 **Entry ID** is an integer from SQLite. Stable and simple. It leaks the entry count, which doesn't matter for one user.
 
+Field names match case-insensitively (stdlib json behavior). "Servings" is accepted as servings. Not worth custom parsing to reject it.
+
+Unknown field name is read from the json error text (no typed error in encoding/json). Brittle if Go changes the wording, but a test catches it.
+
 Smaller: no max on servings (spec only says positive). Reject unknown JSON fields. Foods as a seeded table.
 
 ## Tests the spec wants
@@ -50,3 +54,5 @@ Smaller: no max on servings (spec only says positive). Reject unknown JSON field
 
 ## Using AI
 - Contract: no 500 response, healthz missing X-Request-Id. Caught by checking against the spec, had it add both.
+- Comments were too long and repeated what the names already said. Added a comment rule to CLAUDE.md so it applies to every step, not just this file.
+- Validation: first version hand-parsed JSON tokens (~70 lines) to catch duplicate keys. Too much for the value. Switched to json.Decoder + DisallowUnknownFields, accepted last-value-wins for duplicates. Kept its test table, then broke the offset and servings checks by hand to confirm tests fail.

@@ -240,6 +240,9 @@ components:
   schemas:
     CreateEntryRequest:
       type: object
+      description: |
+        Field names are matched case-insensitively ("Servings" fills servings).
+        If a field appears twice, the last value wins.
       additionalProperties: false
       required: [food_id, servings, eaten_at]
       properties:
@@ -331,7 +334,7 @@ components:
       properties:
         field:
           type: string
-          description: Body field name, or "Idempotency-Key" for the header.
+          description: Body field name, "Idempotency-Key" for the header, or "body" when the body is not a single JSON object.
           example: servings
         message:
           type: string

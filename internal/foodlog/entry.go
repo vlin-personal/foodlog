@@ -161,6 +161,11 @@ func parseEatenAt(v json.RawMessage) (string, time.Time, string) {
 	if err != nil {
 		return "", time.Time{}, "must be an RFC 3339 timestamp with an offset"
 	}
+	// The store sorts eaten_at_utc as fixed-width text, which breaks for a
+	// negative or five-digit year. An offset can push 9999 or 0000 over the edge.
+	if y := t.UTC().Year(); y < 0 || y > 9999 {
+		return "", time.Time{}, "must be between year 0000 and 9999 in UTC"
+	}
 	return s, t.UTC(), ""
 }
 

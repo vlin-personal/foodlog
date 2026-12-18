@@ -154,6 +154,8 @@ func TestValidateRejects(t *testing.T) {
 		{"eaten_at offset without colon", obj(food, serving, `"eaten_at":"2026-01-01T10:00:00+0100"`), fe("eaten_at", badTime)},
 		{"eaten_at date only", obj(food, serving, `"eaten_at":"2026-01-01"`), fe("eaten_at", badTime)},
 		{"eaten_at space separator", obj(food, serving, `"eaten_at":"2026-01-01 10:00:00Z"`), fe("eaten_at", badTime)},
+		{"eaten_at year 10000 in UTC", obj(food, serving, `"eaten_at":"9999-12-31T23:30:00-01:00"`),
+			fe("eaten_at", "must be between year 0000 and 9999 in UTC")},
 		{"eaten_at impossible date", obj(food, serving, `"eaten_at":"2026-02-30T10:00:00Z"`), fe("eaten_at", badTime)},
 		{"eaten_at empty", obj(food, serving, `"eaten_at":""`), fe("eaten_at", badTime)},
 		{"eaten_at as number", obj(food, serving, `"eaten_at":1767261600`), fe("eaten_at", notStr)},
